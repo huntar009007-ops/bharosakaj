@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: bharosakaj
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: DATABASE_URL
+        sync: false # paste the Neon Postgres connection string in the Render dashboard
+      - key: ADMIN_PIN
+        sync: false # owner's private admin PIN (first boot only; change it inside the panel)
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
