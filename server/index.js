@@ -24,6 +24,8 @@ const MIN_PAY_PAISA = 50;          // ৳0.50
 const MIN_WITHDRAW_PAISA = 10000;  // ৳100
 const COMMISSION_PCT = 10;         // owner commission on approved work
 const REFERRAL_OF_COMMISSION = 20; // referrer gets 20% of the commission
+const REF_BONUS_PAISA = 1000;          // ৳10 locked referral bonus per referred user
+const REF_BONUS_UNLOCK_EARN_PAISA = 50000; // unlocks when the referred user has earned ৳500
 const SESSION_TTL = 30 * 24 * 3600 * 1000;
 const ADMIN_TTL = 12 * 3600 * 1000;
 const MAX_PROOF_IMAGE_CHARS = 2_000_000; // ~1.5 MB base64 per screenshot
@@ -90,6 +92,11 @@ app.post('/api/register', async (req, res) => {
       [id, String(name).trim(), mobile, salt, sec.hashSecret(password, salt), district, paymentMethod, paymentNumber, code, referredBy, now()]
     );
     const acc = await db.one('SELECT * FROM accounts WHERE id = ?', [id]);
+    if (referredBy) {
+      await db.q('INSERT INTO ref_bonuses (id, referrer_id, referred_id, amount_paisa, unlocked, created_at) VALUES (?, ?, ?, ?, 0, ?)',
+        [sec.uid('rb_'), referredBy, id, REF_BONUS_PAISA, now()]);
+      await addLedger(referredBy, 'referral_bonus_locked', REF_BONUS_PAISA, 'লকড রেফারেল বোনাস');
+    }
     ok(res, { token: await newSession(id), account: publicAccount(acc) });
   } catch (e) { console.error(e); fail(res, 500, 'সার্ভার সমস্যা', 'Server error'); }
 });
@@ -249,12 +256,17 @@ async function addLedger(accountId, kind, amountPaisa, note) {
   await db.q('INSERT INTO ledger (id, account_id, kind, amount_paisa, note, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     [sec.uid('led_'), accountId, kind, amountPaisa, note || '', now()]);
 }
+async function lockedBonusPaisa(accountId) {
+  const r = await db.one('SELECT COALESCE(SUM(amount_paisa), 0) AS s FROM ref_bonuses WHERE referrer_id = ? AND unlocked = 0', [accountId]);
+  return Number(r.s);
+}
 
 app.get('/api/wallet', requireAuth, async (req, res) => {
   const acc = await db.one('SELECT * FROM accounts WHERE id = ?', [req.account.id]);
   const withdrawals = await db.q('SELECT * FROM withdrawals WHERE account_id = ? ORDER BY created_at DESC', [req.account.id]);
   ok(res, {
     balancePaisa: acc.balance_paisa, earnedPaisa: acc.earned_paisa,
+    bonusLockedPaisa: await lockedBonusPaisa(req.account.id),
     withdrawals: withdrawals.map(w => ({
       id: w.id, amountPaisa: w.amount_paisa, method: w.method, number: w.number,
       status: w.status, createdAt: w.created_at, decidedAt: w.decided_at,
@@ -427,6 +439,17 @@ app.post('/api/admin/submissions/:id/approve', requireAdmin, async (req, res) =>
   if (referralTo && referralPaisa > 0) {
     await db.q('UPDATE accounts SET balance_paisa = balance_paisa + ?, earned_paisa = earned_paisa + ? WHERE id = ?', [referralPaisa, referralPaisa, referralTo]);
     await addLedger(referralTo, 'referral_bonus', referralPaisa, t.type_text);
+  }
+  if (worker.referred_by) {
+    const wNow = await db.one('SELECT earned_paisa FROM accounts WHERE id = ?', [worker.id]);
+    if (Number(wNow.earned_paisa) >= REF_BONUS_UNLOCK_EARN_PAISA) {
+      const rb = await db.one('SELECT * FROM ref_bonuses WHERE referred_id = ? AND unlocked = 0', [worker.id]);
+      if (rb) {
+        await db.q('UPDATE ref_bonuses SET unlocked = 1 WHERE id = ?', [rb.id]);
+        await db.q('UPDATE accounts SET balance_paisa = balance_paisa + ?, earned_paisa = earned_paisa + ? WHERE id = ?', [rb.amount_paisa, rb.amount_paisa, rb.referrer_id]);
+        await addLedger(rb.referrer_id, 'referral_bonus_unlocked', rb.amount_paisa, 'রেফারেল বোনাস আনলক হয়েছে');
+      }
+    }
   }
   await db.q('INSERT INTO commissions (id, task_id, submission_id, worker_id, gross_paisa, commission_paisa, referral_to, referral_paisa, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [sec.uid('com_'), t.id, s.id, worker.id, gross, commission, referralTo, referralPaisa, now()]);
