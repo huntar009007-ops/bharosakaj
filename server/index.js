@@ -32,6 +32,26 @@ const MAX_PROOF_IMAGE_CHARS = 2_000_000; // ~1.5 MB base64 per screenshot
 
 const app = express();
 app.use(express.json({ limit: '30mb' }));
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  next();
+});
+/* Brute-force guard for user logins: max 10 failed tries per IP per 15 min. */
+const loginFails = new Map();
+function loginBlocked(req) {
+  const rec = loginFails.get(req.ip);
+  return rec && rec.until > now();
+}
+function loginFailed(req) {
+  const rec = loginFails.get(req.ip) || { count: 0, until: 0 };
+  rec.count += 1;
+  if (rec.count >= 10) { rec.until = now() + 15 * 60 * 1000; rec.count = 0; }
+  loginFails.set(req.ip, rec);
+}
+function loginSucceeded(req) { loginFails.delete(req.ip); }
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const now = () => Date.now();
@@ -104,9 +124,13 @@ app.post('/api/register', async (req, res) => {
 app.post('/api/login', async (req, res) => {
   try {
     const { mobile, password } = req.body || {};
+    if (loginBlocked(req)) return fail(res, 429, 'অনেকবার ভুল চেষ্টা — ১৫ মিনিট পরে আবার চেষ্টা করুন', 'Too many failed attempts — try again in 15 minutes');
     const acc = await db.one('SELECT * FROM accounts WHERE mobile = ?', [mobile || '']);
-    if (!acc || !sec.verifySecret(password || '', acc.pass_salt, acc.pass_hash))
+    if (!acc || !sec.verifySecret(password || '', acc.pass_salt, acc.pass_hash)) {
+      loginFailed(req);
       return fail(res, 401, 'মোবাইল বা পাসওয়ার্ড ভুল', 'Wrong mobile or password');
+    }
+    loginSucceeded(req);
     ok(res, { token: await newSession(acc.id), account: publicAccount(acc) });
   } catch (e) { console.error(e); fail(res, 500, 'সার্ভার সমস্যা', 'Server error'); }
 });
@@ -360,7 +384,7 @@ app.post('/api/admin/login', async (req, res) => {
   const pin = String((req.body && req.body.pin) || '');
   if (!row || !sec.verifySecret(pin, row.pin_salt, row.pin_hash)) {
     pinAttempts.fails += 1;
-    if (pinAttempts.fails >= 5) { pinAttempts.lockedUntil = now() + 5 * 60 * 1000; pinAttempts.fails = 0; }
+    if (pinAttempts.fails >= 5) { pinAttempts.lockedUntil = now() + 30 * 60 * 1000; pinAttempts.fails = 0; }
     return fail(res, 401, 'ভুল PIN', 'Wrong PIN');
   }
   pinAttempts.fails = 0;
