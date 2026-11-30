@@ -142,3 +142,5 @@ input,select,textarea{font-family:inherit; font-size:16px}
 h2.sec{font-size:18px; margin:18px 0 10px}
 .empty{padding:26px 10px; text-align:center; color:var(--muted)}
 @media (prefers-reduced-motion: reduce){*{animation:none!important; transition:none!important}}
+
+.logo-img{width:46px;height:46px;border-radius:50%;object-fit:cover;box-shadow:0 6px 18px rgba(0,0,0,.35),0 0 0 2px rgba(212,175,55,.65)}
