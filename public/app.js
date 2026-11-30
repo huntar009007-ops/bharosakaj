@@ -99,7 +99,21 @@ $('#langToggle').addEventListener('click', () => {
   render();
 });
 document.querySelectorAll('#bottomnav button').forEach((b) =>
-  b.addEventListener('click', () => go(b.dataset.nav))); /* Hidden owner access: no visible admin button anywhere. The owner opens the    admin PIN screen by tapping the logo/name 5 times quickly, or by opening    the site with #admin at the end of the address. The PIN is still required    and enforced by the server for every admin action. */ let brandTaps = []; const brandEl = $('#brandTap'); if (brandEl) brandEl.addEventListener('click', () => {   const now = Date.now();   brandTaps = brandTaps.filter((ts) => now - ts < 2500);   brandTaps.push(now);   if (brandTaps.length >= 5) { brandTaps = []; go(adminToken ? 'admin' : 'adminLogin'); } }); if (location.hash === '#admin') route = 'adminLogin';
+  b.addEventListener('click', () => go(b.dataset.nav)));
+
+/* Hidden owner access: no visible admin button anywhere. The owner opens the
+   admin PIN screen by tapping the logo/name 5 times quickly, or by opening
+   the site with #admin at the end of the address. The PIN is still required
+   and enforced by the server for every admin action. */
+let brandTaps = [];
+const brandEl = $('#brandTap');
+if (brandEl) brandEl.addEventListener('click', () => {
+  const now = Date.now();
+  brandTaps = brandTaps.filter((ts) => now - ts < 2500);
+  brandTaps.push(now);
+  if (brandTaps.length >= 5) { brandTaps = []; go(adminToken ? 'admin' : 'adminLogin'); }
+});
+if (location.hash === '#admin') route = 'adminLogin';
 
 async function render() {
   applyI18n();
@@ -125,7 +139,6 @@ async function renderHome() {
       <div class="coin c1">৳</div><div class="coin c2">৳</div>
       <h1>${t('hero_title')}</h1><p>${t('hero_sub')}</p>
       <div class="hero-actions">
-
         <button class="btn" id="hPost">${t('post_task')}</button>
       </div>
     </section>
@@ -139,7 +152,6 @@ async function renderHome() {
     </div>
     <h2 class="sec">${t('latest_tasks')}</h2>
     ${tasksData.tasks.length ? tasksData.tasks.slice(0, 10).map(x => taskCard(x, { accept: true })).join('') : `<div class="empty">${t('no_tasks')}</div>`}`;
-  
   $('#hPost').onclick = () => (account ? go('post') : go('auth'));
   bindAcceptButtons();
 }
@@ -282,6 +294,7 @@ async function renderWallet() {
       <div class="stat s1"><b>${money(w.balancePaisa)}</b><span>${t('balance')}</span></div>
       <div class="stat s2"><b>${money(w.earnedPaisa)}</b><span>${t('earned')}</span></div>
     </div>
+    ${w.bonusLockedPaisa ? `<div class="card row between"><span>🔒 ${lang === 'bn' ? 'লকড রেফারেল বোনাস' : 'Locked referral bonus'}</span><b>${money(w.bonusLockedPaisa)}</b><button class="btn small" id="bonusHow" type="button">${lang === 'bn' ? 'কীভাবে তুলবো?' : 'How to unlock?'}</button></div>` : ''}
     <div class="card">
       <h3 style="margin-top:0">${t('withdraw')}</h3>
       <div class="hint">${t('min_withdraw')}</div>
@@ -300,13 +313,15 @@ async function renderWallet() {
     try { await api('/withdrawals', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); toast(lang === 'bn' ? 'অনুরোধ পাঠানো হয়েছে' : 'Request sent'); render(); }
     catch (err) { toast(err.message); }
   };
+  const bh = $('#bonusHow');
+  if (bh) bh.onclick = () => alert(lang === 'bn' ? 'এই বোনাসটা তখনই খুলবে, যখন আপনার রেফার করা বন্ধু কাজ করে মোট ৳৫০০ আয় করবে। তারপর টাকাটা সরাসরি আপনার ব্যালেন্সে চলে আসবে — তখন তুলতে পারবেন।' : 'This bonus unlocks when your referred friend has earned ৳500 in total from approved work. It then moves straight into your balance, ready to withdraw.');
 }
 
 /* --------------------------------------------------------------- HISTORY */
 async function renderHistory() {
   if (!account) return go('auth');
   const h = await api('/history');
-  const labels = { task_earning: ['কাজের আয়', 'Task earning'], referral_bonus: ['রেফারেল বোনাস', 'Referral bonus'], withdrawal_hold: ['উত্তোলন (অপেক্ষমাণ)', 'Withdrawal (pending)'], withdrawal_paid: ['উত্তোলন পেমেন্ট হয়েছে', 'Withdrawal paid'], withdrawal_refund: ['উত্তোলন ফেরত', 'Withdrawal refund'] };
+  const labels = { task_earning: ['কাজের আয়', 'Task earning'], referral_bonus: ['রেফারেল বোনাস', 'Referral bonus'], referral_bonus_locked: ['রেফারেল বোনাস (লকড)', 'Referral bonus (locked)'], referral_bonus_unlocked: ['রেফারেল বোনাস (আনলক)', 'Referral bonus (unlocked)'], withdrawal_hold: ['উত্তোলন (অপেক্ষমাণ)', 'Withdrawal (pending)'], withdrawal_paid: ['উত্তোলন পেমেন্ট হয়েছে', 'Withdrawal paid'], withdrawal_refund: ['উত্তোলন ফেরত', 'Withdrawal refund'] };
   view.innerHTML = `<h2 class="sec">${t('nav_history')}</h2>` +
     (h.history.length ? h.history.map(x => `<div class="card row between"><span>${esc((labels[x.kind] || [x.kind, x.kind])[lang === 'bn' ? 0 : 1])}${x.note ? ' · ' + esc(x.note) : ''}<br><span class="small muted">${new Date(x.at).toLocaleString()}</span></span><b>${x.amountPaisa > 0 ? '+' : ''}${money(x.amountPaisa)}</b></div>`).join('') : '<div class="empty">—</div>');
 }
@@ -332,7 +347,6 @@ async function renderProfile() {
         <button class="btn block" type="submit">${t('save')}</button>
       </form>
       <button class="btn ghost block" id="logoutBtn" style="margin-top:10px">${t('logout')}</button>
-      
     </div>
     <h2 class="sec">${t('my_work')}</h2>
     ${work.work.length ? work.work.map(w => `
@@ -355,7 +369,6 @@ async function renderProfile() {
     catch (err) { toast(err.message); }
   };
   $('#logoutBtn').onclick = async () => { await api('/logout', { method: 'POST', body: {} }).catch(() => {}); token = ''; account = null; localStorage.removeItem('bk_token'); go('home'); };
-  
   view.querySelectorAll('input[type=file]').forEach((inp) => inp.addEventListener('change', () => {
     const id = inp.id.replace('files-', '');
     const sub = work.work.find(w => w.id === id);
