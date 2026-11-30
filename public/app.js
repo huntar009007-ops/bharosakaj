@@ -99,7 +99,7 @@ $('#langToggle').addEventListener('click', () => {
   render();
 });
 document.querySelectorAll('#bottomnav button').forEach((b) =>
-  b.addEventListener('click', () => go(b.dataset.nav)));
+  b.addEventListener('click', () => go(b.dataset.nav))); /* Hidden owner access: no visible admin button anywhere. The owner opens the    admin PIN screen by tapping the logo/name 5 times quickly, or by opening    the site with #admin at the end of the address. The PIN is still required    and enforced by the server for every admin action. */ let brandTaps = []; const brandEl = $('#brandTap'); if (brandEl) brandEl.addEventListener('click', () => {   const now = Date.now();   brandTaps = brandTaps.filter((ts) => now - ts < 2500);   brandTaps.push(now);   if (brandTaps.length >= 5) { brandTaps = []; go(adminToken ? 'admin' : 'adminLogin'); } }); if (location.hash === '#admin') route = 'adminLogin';
 
 async function render() {
   applyI18n();
@@ -125,7 +125,7 @@ async function renderHome() {
       <div class="coin c1">৳</div><div class="coin c2">৳</div>
       <h1>${t('hero_title')}</h1><p>${t('hero_sub')}</p>
       <div class="hero-actions">
-        <button class="btn gold" id="hAdmin">🛡️ ${t('admin')}</button>
+
         <button class="btn" id="hPost">${t('post_task')}</button>
       </div>
     </section>
@@ -139,7 +139,7 @@ async function renderHome() {
     </div>
     <h2 class="sec">${t('latest_tasks')}</h2>
     ${tasksData.tasks.length ? tasksData.tasks.slice(0, 10).map(x => taskCard(x, { accept: true })).join('') : `<div class="empty">${t('no_tasks')}</div>`}`;
-  $('#hAdmin').onclick = () => go(adminToken ? 'admin' : 'adminLogin');
+  
   $('#hPost').onclick = () => (account ? go('post') : go('auth'));
   bindAcceptButtons();
 }
@@ -332,7 +332,7 @@ async function renderProfile() {
         <button class="btn block" type="submit">${t('save')}</button>
       </form>
       <button class="btn ghost block" id="logoutBtn" style="margin-top:10px">${t('logout')}</button>
-      <button class="btn blue block" id="profAdmin" style="margin-top:10px">🛡️ ${t('admin')}</button>
+      
     </div>
     <h2 class="sec">${t('my_work')}</h2>
     ${work.work.length ? work.work.map(w => `
@@ -355,7 +355,7 @@ async function renderProfile() {
     catch (err) { toast(err.message); }
   };
   $('#logoutBtn').onclick = async () => { await api('/logout', { method: 'POST', body: {} }).catch(() => {}); token = ''; account = null; localStorage.removeItem('bk_token'); go('home'); };
-  $('#profAdmin').onclick = () => go(adminToken ? 'admin' : 'adminLogin');
+  
   view.querySelectorAll('input[type=file]').forEach((inp) => inp.addEventListener('change', () => {
     const id = inp.id.replace('files-', '');
     const sub = work.work.find(w => w.id === id);
